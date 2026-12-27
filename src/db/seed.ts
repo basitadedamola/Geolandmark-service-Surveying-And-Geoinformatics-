@@ -10,12 +10,31 @@ if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !
   process.exit(1);
 }
 
-const password = process.env.SEED_PASSWORD ?? 'Geolandmark!';
-
 const accounts = [
-  { fullName: 'Registry Administrator', email: 'admin@geolandmark.local', role: 'admin', surcon: null },
-  { fullName: 'Akinpelu Adedamola Basit', email: 'adedamolabasit09@gmail.com', role: 'surveyor', surcon: null },
-  { fullName: 'Surv. A. O. Abiri', email: 'survabiri@geolandmark.local', role: 'surveyor', surcon: null },
+  {
+    fullName: 'Registry Administrator',
+    email: 'admin@geolandmark.local',
+    role: 'admin',
+    surcon: null,
+    memberSince: '2023-01-01T00:00:00.000Z',
+    passwordEnv: 'SEED_ADMIN_PASSWORD',
+  },
+  {
+    fullName: 'Akinpelu Adedamola Basit',
+    email: 'adedamolabasit09@gmail.com',
+    role: 'surveyor',
+    surcon: null,
+    memberSince: null,
+    passwordEnv: 'SEED_SURVEYOR_PASSWORD',
+  },
+  {
+    fullName: 'Surv. A. O. Abiri',
+    email: 'survabiri@geolandmark.local',
+    role: 'surveyor',
+    surcon: null,
+    memberSince: '2023-01-01T00:00:00.000Z',
+    passwordEnv: 'SEED_ABIRI_PASSWORD',
+  },
 ] as const;
 
 const M_PER_DEG_LAT = 110_600;
@@ -113,8 +132,6 @@ const details = [
 ] as const;
 
 async function seed() {
-  const passwordHash = await bcrypt.hash(password, 12);
-
   await withTransaction(async (db) => {
     const ids: Record<string, string> = {};
     const surveyor = accounts.find((account) => account.role === 'surveyor')!;
@@ -129,18 +146,24 @@ async function seed() {
     );
 
     for (const account of accounts) {
+      const password = process.env[account.passwordEnv];
+      if (!password || password.length < 20) {
+        throw new Error(`${account.passwordEnv} must be set to a random password of at least 20 characters`);
+      }
+      const passwordHash = await bcrypt.hash(password, 12);
       const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO users (full_name, email, password_hash, role, status, surcon_number)
-         VALUES ($1, $2, $3, $4, 'active', $5)
+        `INSERT INTO users (full_name, email, password_hash, role, status, surcon_number, created_at)
+         VALUES ($1, $2, $3, $4, 'active', $5, COALESCE($6::timestamptz, now()))
          ON CONFLICT ((lower(email))) DO UPDATE SET
            full_name = EXCLUDED.full_name,
            password_hash = EXCLUDED.password_hash,
            role = EXCLUDED.role,
            status = EXCLUDED.status,
            surcon_number = EXCLUDED.surcon_number,
+           created_at = COALESCE($6::timestamptz, users.created_at),
            updated_at = now()
          RETURNING id`,
-        [account.fullName, account.email, passwordHash, account.role, account.surcon],
+        [account.fullName, account.email, passwordHash, account.role, account.surcon, account.memberSince],
       );
       ids[account.role] ??= rows[0]!.id;
     }
@@ -258,8 +281,7 @@ async function seed() {
     console.log(`Added ${insertedDemoParcels} synthetic demonstration parcels.`);
   });
 
-  console.log('Seeded sample data.');
-  for (const account of accounts) console.log(`  ${account.email} / ${password}`);
+  console.log('Seeded sample data and development accounts. Passwords are kept in local seed configuration.');
 }
 
 seed()
