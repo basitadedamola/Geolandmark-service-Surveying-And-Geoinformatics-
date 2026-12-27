@@ -10,11 +10,12 @@ if (process.env.NODE_ENV === 'production' && process.env.SEED_ALLOW_PRODUCTION !
   process.exit(1);
 }
 
-const password = process.env.SEED_PASSWORD ?? 'GeoLandmark2023';
+const password = process.env.SEED_PASSWORD ?? 'Geolandmark!';
 
 const accounts = [
   { fullName: 'Registry Administrator', email: 'admin@geolandmark.local', role: 'admin', surcon: null },
   { fullName: 'Akinpelu Adedamola Basit', email: 'adedamolabasit09@gmail.com', role: 'surveyor', surcon: null },
+  { fullName: 'Surv. A. O. Abiri', email: 'survabiri@geolandmark.local', role: 'surveyor', surcon: null },
 ] as const;
 
 const M_PER_DEG_LAT = 110_600;
@@ -133,6 +134,7 @@ async function seed() {
          VALUES ($1, $2, $3, $4, 'active', $5)
          ON CONFLICT ((lower(email))) DO UPDATE SET
            full_name = EXCLUDED.full_name,
+           password_hash = EXCLUDED.password_hash,
            role = EXCLUDED.role,
            status = EXCLUDED.status,
            surcon_number = EXCLUDED.surcon_number,
@@ -140,7 +142,7 @@ async function seed() {
          RETURNING id`,
         [account.fullName, account.email, passwordHash, account.role, account.surcon],
       );
-      ids[account.role] = rows[0]!.id;
+      ids[account.role] ??= rows[0]!.id;
     }
 
     for (const [index, boundary] of boundaries.entries()) {
@@ -257,8 +259,7 @@ async function seed() {
   });
 
   console.log('Seeded sample data.');
-  console.log(`  admin@geolandmark.local / ${password}`);
-  console.log(`  ${accounts.find((account) => account.role === 'surveyor')!.email} / ${password}`);
+  for (const account of accounts) console.log(`  ${account.email} / ${password}`);
 }
 
 seed()
